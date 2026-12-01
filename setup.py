@@ -62,11 +62,21 @@ setup(
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
         "Topic :: System :: Logging",
+        "Topic :: Software Development :: Libraries :: Python Modules",
     ],
-    keywords=["logging", "structured-logging", "json-logs", "observability"],
+    keywords=[
+        "logging",
+        "structured-logging",
+        "json-logs",
+        "observability",
+        "contextvars",
+        "trace-id",
+        "log-rotation",
+    ],
     project_urls={
         "Documentation": "https://github.com/pylab-me/cells-log#readme",
         "Issues": "https://github.com/pylab-me/cells-log/issues",
         "Source": "https://github.com/pylab-me/cells-log",
+        "Release Notes": "https://github.com/pylab-me/cells-log/releases",
     },
 )
