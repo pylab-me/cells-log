@@ -137,7 +137,8 @@ def test_valid_configuration_does_not_emit_warning(
 
 
 def test_environment_policy_fallback_emits_warning(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Expose the delivery consequence of an invalid environment policy."""
     monkeypatch.setenv("TEST_QUEUE_FULL_POLICY", "blok")

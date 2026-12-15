@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
-from typing import Any, Iterator
+from typing import Any
+
 
 _trace_id_var: ContextVar[str | None] = ContextVar("cells_log_trace_id", default=None)
 _context_fields_var: ContextVar[dict[str, Any] | None] = ContextVar(

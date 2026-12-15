@@ -234,15 +234,15 @@ def test_flush_propagates_sink_failure_and_validates_timeout(tmp_path: Path) -> 
 
 def test_multithread_logging_and_reconfiguration_no_loss(tmp_path: Path) -> None:
     manager = LogManager()
-    common = dict(
-        log_dir=tmp_path,
-        enable_console=False,
-        enable_total_file=True,
-        use_queue=True,
-        queue_capacity=1000,
-        queue_full_policy="block",
-        queue_block_timeout=1.0,
-    )
+    common = {
+        "log_dir": tmp_path,
+        "enable_console": False,
+        "enable_total_file": True,
+        "use_queue": True,
+        "queue_capacity": 1000,
+        "queue_full_policy": "block",
+        "queue_block_timeout": 1.0,
+    }
     manager.configure(LogConfig(**common, total_file="before.log"))
     started = threading.Event()
 

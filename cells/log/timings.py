@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from cells.log.levels import parse_log_level
 
+
 __all__ = ["TimingCollector"]
 
 

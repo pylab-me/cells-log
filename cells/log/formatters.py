@@ -10,8 +10,8 @@ from typing import Any, TextIO
 from cells.log.config import ConsoleColor, LogConfig
 from cells.log.context import get_log_context, get_trace_id
 
-UTC = timezone.utc
 
+UTC = timezone.utc  # noqa: UP017 - datetime.UTC is 3.11+; package floor is 3.10
 
 _COLORS = {
     "TRACE": "\033[35m",
@@ -71,10 +71,13 @@ class _BaseCellsFormatter(logging.Formatter):
         self._include_fields = include_fields
         self._include_exception = include_exception
 
-    def _timestamp(self, record: logging.LogRecord) -> str:
-        if self._config.timestamp_utc:
-            return datetime.fromtimestamp(record.created, UTC).isoformat()
-        return datetime.fromtimestamp(record.created).isoformat()
+    def _timestamp_text(self, record: logging.LogRecord) -> str:
+        # Text output is for humans: always offset-aware, millisecond precision.
+        if self._config.timezone == "utc":
+            moment = datetime.fromtimestamp(record.created, UTC)
+        else:
+            moment = datetime.fromtimestamp(record.created).astimezone()
+        return moment.isoformat(timespec="milliseconds")
 
     def _fields(self, record: logging.LogRecord) -> dict[str, Any]:
         # Share normalization among console, module and aggregate sinks.  A hook
@@ -122,7 +125,11 @@ class JsonLineFormatter(_BaseCellsFormatter):
     """Production structured JSON line formatter."""
 
     def __init__(
-        self, config: LogConfig, *, include_fields: bool = True, include_exception: bool = True
+        self,
+        config: LogConfig,
+        *,
+        include_fields: bool = True,
+        include_exception: bool = True,
     ) -> None:
         super().__init__(config, include_fields=include_fields, include_exception=include_exception)
 
@@ -131,7 +138,8 @@ class JsonLineFormatter(_BaseCellsFormatter):
         if cached is not None and cached[0] is self:
             return cached[1]
         payload: dict[str, Any] = {
-            "timestamp": self._timestamp(record),
+            # JSON output is for machines: epoch milliseconds, no timezone to parse.
+            "timestamp_ms": int(record.created * 1000),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
@@ -175,7 +183,7 @@ class ConsoleTextFormatter(_BaseCellsFormatter):
         self._detail_sink_enabled = detail_sink_enabled
 
     def format(self, record: logging.LogRecord) -> str:
-        timestamp = self._timestamp(record)
+        timestamp = self._timestamp_text(record)
         trace_id = getattr(record, "trace_id", self._config.default_trace_id)
         level_char = record.levelname[0]
 

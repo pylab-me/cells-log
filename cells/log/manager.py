@@ -8,8 +8,9 @@ import math
 import os
 import sys
 import time
-import weakref
 import warnings
+import weakref
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from pathlib import Path
@@ -417,7 +418,7 @@ class LogManager:
             )
 
         if config.enable_console:
-            console_handler = _TrackedStreamHandler(stream)
+            console_handler = _TrackedStreamHandler(to_stderr=config.console_to_stderr)
             handlers.append(console_handler)
             console_handler.setLevel(level)
             console_handler.setFormatter(console_formatter)
@@ -636,10 +637,9 @@ class LogManager:
     @staticmethod
     def _report_cleanup_failure(operation: str, exc: BaseException) -> None:
         """Report cleanup errors without replacing the original failure."""
-        try:
+        # Diagnostics cannot undo activation or mask a preparation error.
+        with suppress(Exception):
             sys.stderr.write(f"cells-log: {operation} failed: {type(exc).__name__}: {exc}\n")
-        except Exception:
-            pass  # Diagnostics cannot undo activation or mask a preparation error.
 
     def _dispose_graph(self, graph: _PreparedLoggingGraph) -> None:
         """Release owned resources, retaining failed cleanup for shutdown retry."""

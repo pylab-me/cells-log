@@ -1,17 +1,63 @@
-# 全局基础配置
+# ===== Basic settings =====
+target-version = "py313"
 line-length = 100
-target-version = "py314"
+indent-width = 4
 
+exclude = [
+    ".git", ".venv", ".mypy_cache", ".ruff_cache", "__pycache__",
+    "node_modules", "build", "dist", "*.egg-info",
+]
+
+# ===== Lint rule selection =====
 [lint]
-# 启用基础检查、导入排序以及 Google 风格的文档字符串检查
 select = [
     "E", # pycodestyle errors
     "W", # pycodestyle warnings
-    "F", # Pyflakes
-    "I", # isort (导入排序)
-    "D", # pydocstyle (文档字符串检查)
+    "F", # Pyflakes (undefined names, unused imports, and other syntax-level issues)
+    "I", # isort (import sorting)
+    "N", # pep8-naming
+    "UP", # pyupgrade (modernize syntax)
+    "B", # flake8-bugbear (common bug patterns)
+    "C4", # flake8-comprehensions
+    "SIM", # flake8-simplify
 ]
 
+ignore = [
+    "E501", # Let the formatter handle line length to avoid conflicts with ruff format
+    "B008", # Using Depends(...) as a default value is conventional in frameworks like FastAPI
+    "B904", # Do not require raise ... from in some cases
+    "UP007", # Some teams prefer explicit Union over X | Y
+]
+
+# Explicitly mark rules as non-fixable to prevent --fix from breaking business logic
+unfixable = ["F401"]   # Unused imports may have side effects in __init__.py or model registration
+
+# ===== Per-file and directory ignores =====
+[lint.per-file-ignores]
+"__init__.py" = ["F401", "E402"]
+"**/models/**" = ["F401"]
+"**/conftest.py" = ["F401"]
+"tests/**/*.py" = ["S101", "PLR2004", "E402"]
+"scripts/**/*.py" = ["T20"]
+"**/*.py" = ["N806", "E741", "B007", "SIM108"]
+
+# ===== Import sorting =====
+[lint.isort]
+known-first-party = ["cells"]
+section-order = ["future", "standard-library", "third-party", "first-party", "local-folder"]
+lines-after-imports = 2
+order-by-type = true
+case-sensitive = true
+
+# ===== Formatter =====
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+skip-magic-trailing-comma = false
+docstring-code-format = true
+docstring-code-line-length = 88
+
 [lint.pydocstyle]
-# 核心：将文档字符串规范设置为 Google 风格
+# Core: use the Google style convention for docstrings
 convention = "google"

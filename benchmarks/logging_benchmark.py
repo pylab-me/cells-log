@@ -73,26 +73,23 @@ def main() -> None:
     if args.count < 1 or args.repeats < 1:
         parser.error("count and repeats must be >= 1")
     results = []
-    with open(os.devnull, "w", encoding="utf-8") as null:
-        with redirect_stdout(null):
-            for sink in ("null", "file", "dual", "module", "triple"):
-                for queued in (False, True):
-                    for _ in range(1 if args.profile else args.repeats):
-                        if args.profile:
-                            profiler = cProfile.Profile()
-                            profiler.enable()
-                        result = run_once(args.count, queued=queued, sink=sink)
-                        if args.profile:
-                            profiler.disable()
-                            report = io.StringIO()
-                            pstats.Stats(profiler, stream=report).sort_stats("cumtime").print_stats(
-                                20
-                            )
-                            print(
-                                f"PROFILE sink={sink}, queued={queued}\n{report.getvalue()}",
-                                file=sys.stderr,
-                            )
-                        results.append(result)
+    with open(os.devnull, "w", encoding="utf-8") as null, redirect_stdout(null):
+        for sink in ("null", "file", "dual", "module", "triple"):
+            for queued in (False, True):
+                for _ in range(1 if args.profile else args.repeats):
+                    if args.profile:
+                        profiler = cProfile.Profile()
+                        profiler.enable()
+                    result = run_once(args.count, queued=queued, sink=sink)
+                    if args.profile:
+                        profiler.disable()
+                        report = io.StringIO()
+                        pstats.Stats(profiler, stream=report).sort_stats("cumtime").print_stats(20)
+                        print(
+                            f"PROFILE sink={sink}, queued={queued}\n{report.getvalue()}",
+                            file=sys.stderr,
+                        )
+                    results.append(result)
     for sink in ("null", "file", "dual", "module", "triple"):
         for queued in (False, True):
             rows = [r for r in results if r["sink"] == sink and r["queued"] == queued]

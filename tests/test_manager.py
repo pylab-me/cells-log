@@ -7,13 +7,7 @@ from threading import Event, Thread
 
 import pytest
 
-from cells.log import (
-    LogConfig,
-    configure_logging,
-    get_logger,
-    get_queue_stats,
-    shutdown_logging,
-)
+from cells.log import LogConfig, configure_logging, get_logger, get_queue_stats, shutdown_logging
 from cells.log.manager import LogManager
 
 

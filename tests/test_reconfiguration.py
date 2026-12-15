@@ -19,7 +19,7 @@ from cells.log.context import (
     reset_trace_id,
     set_trace_id,
 )
-from cells.log.handlers import ModuleFileRouterHandler, MetricsQueueListener, SafeQueueListener
+from cells.log.handlers import MetricsQueueListener, ModuleFileRouterHandler
 from cells.log.manager import LogManager, LogStage
 
 
@@ -52,7 +52,9 @@ def _logger_state(logger: logging.Logger) -> tuple:
 
 @pytest.mark.parametrize("use_queue", [False, True])
 def test_partial_preparation_closes_candidates_and_keeps_old_graph(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use_queue: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    use_queue: bool,
 ) -> None:
     """Discard partial candidates while old records and fallback remain usable."""
     manager = LogManager()
@@ -101,7 +103,9 @@ def test_partial_preparation_closes_candidates_and_keeps_old_graph(
 
 @pytest.mark.parametrize("failure", ["before", "after", "thread", "interrupt"])
 def test_listener_start_failure_releases_candidates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str,
 ) -> None:
     """Clean up both unstarted and running candidate listeners after failure."""
     manager = LogManager()
@@ -148,7 +152,9 @@ def test_listener_start_failure_releases_candidates(
 
 @pytest.mark.parametrize("previous_external", [False, True])
 def test_activation_failure_restores_loggers_and_warning_ownership(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, previous_external: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    previous_external: bool,
 ) -> None:
     """Restore both application and external logger state after partial activation."""
     manager = LogManager()
@@ -230,7 +236,9 @@ def test_activation_failure_restores_loggers_and_warning_ownership(
 
 @pytest.mark.parametrize("failure", ["routing", "trace"])
 def test_failure_after_mutation_restores_route_and_process_fallback(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str,
 ) -> None:
     """Undo a late failure even with an explicit caller trace context."""
     manager = LogManager()
@@ -319,7 +327,9 @@ def test_cleanup_failure_keeps_new_graph_and_retries_on_shutdown(
 
 
 def test_cleanup_error_preserves_original_preparation_exception(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Report cleanup trouble without replacing the configuration failure."""
     manager = LogManager()
@@ -584,7 +594,9 @@ def test_same_file_rotates_during_preparation_and_retired_cleanup(
 
 @pytest.mark.parametrize("next_action", ["configure", "bootstrap", "shutdown"])
 def test_lifecycle_calls_serialize_without_blocking_live_logging(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, next_action: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    next_action: str,
 ) -> None:
     """Prevent a pending preparation from overwriting a later lifecycle request."""
     manager = LogManager()
@@ -753,7 +765,7 @@ def test_root_and_warnings_keep_stable_routes_during_activation(
             else:
                 with warnings.catch_warnings():
                     warnings.simplefilter("always")
-                    warnings.warn("warning-during-activation", UserWarning)
+                    warnings.warn("warning-during-activation", UserWarning, stacklevel=2)
             produced.set()
         except BaseException as exc:
             failures.append(exc)
@@ -808,7 +820,9 @@ def test_root_and_warnings_keep_stable_routes_during_activation(
 
 @pytest.mark.parametrize("old_root", [False, True])
 def test_owned_logger_keeps_route_when_root_ownership_changes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old_root: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    old_root: bool,
 ) -> None:
     """Keep existing owned loggers on the stable entrypoint when root ownership changes."""
     manager = LogManager()

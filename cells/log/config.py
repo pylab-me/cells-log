@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json as std_json
-import os
 import logging
+import os
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -21,10 +21,12 @@ from cells.log.env import (
     warn_config_fallback,
 )
 
+
 LogFormat = Literal["json", "text"]
 ConsoleColor = Literal[False, True, "auto", "always"]
 RotationMode = Literal["daily", "size"]
 QueueFullPolicy = Literal["drop", "block", "sync_fallback"]
+TimezoneMode = Literal["local", "utc"]
 # Transform merged structured fields without processing the message or exception text.
 FieldProcessor = Callable[[dict[str, Any]], Mapping[str, Any] | dict[str, Any]]
 # Return str; accept either the ensure_ascii keyword or just the object to serialize.
@@ -111,8 +113,8 @@ class LogConfig:
     # relative paths use log_dir, absolute paths stand alone. Expands ~.
     total_file: Path | str | None = None
 
-    # Options: <"daily", "size">. "daily" (default) rotates on the first write after local
-    # midnight; "size" uses size_limit. timestamp_utc does not change the rotation timezone.
+    # Options: <"daily", "size">. "daily" (default) rotates on the first write after
+    # midnight in the configured timezone; "size" uses size_limit.
     rotation: RotationMode = "daily"
     # Options: <int >= 0>. 14 (default) backups per file, not days. With 0, daily keeps all
     # backups; size creates none and the active file may keep growing. Zero does not delete logs.
@@ -150,9 +152,10 @@ class LogConfig:
     # Exact names only. Temporarily replace named logger handlers and restore at shutdown.
     # Do not list "root" or "py.warnings" (the latter uses capture_warnings).
     capture_loggers: tuple[str, ...] | list[str] = ()
-    # Options: <True, False>. True (default) emits ISO timestamps with UTC timezone;
-    # False emits local ISO timestamps without a timezone offset.
-    timestamp_utc: bool = True
+    # Options: <"local", "utc">. "local" (default) uses the operating system's local
+    # timezone (UTC when the host has none configured); "utc" forces UTC regardless of
+    # host. Text timestamps always carry the offset; daily rotation follows this zone.
+    timezone: TimezoneMode = "local"
 
     # Options: <str>. "system" (default) is the fallback for an empty or unset context trace ID.
     # Updated only after configuration activation succeeds.
@@ -168,8 +171,8 @@ class LogConfig:
         """Return a normalized copy without creating directories or activating logging.
 
         Expand ~ in paths, lowercase format/rotation and enforce numeric minima.
-        Unknown format, rotation and queue_full_policy warn and fall back to
-        json, size and drop respectively. Nonconvertible numbers still raise
+        Unknown format, rotation, queue_full_policy and timezone warn and fall
+        back to json, size, drop and local respectively. Nonconvertible numbers still raise
         TypeError/ValueError. Level, size and directory validation is delegated
         to the level parser, file handler and manager respectively.
         """
@@ -193,6 +196,7 @@ class LogConfig:
             if self.queue_full_policy in {"drop", "block", "sync_fallback"}
             else "drop"
         )
+        timezone: TimezoneMode = "utc" if str(self.timezone).strip().lower() == "utc" else "local"
         normalized = replace(
             self,
             format=fmt,
@@ -220,6 +224,7 @@ class LogConfig:
             queue_capacity=max(1, int(self.queue_capacity)),
             queue_full_policy=queue_full_policy,
             queue_block_timeout=max(0.0, float(self.queue_block_timeout)),
+            timezone=timezone,
         )
         for name, valid, allowed, risk in (
             (
@@ -259,6 +264,12 @@ class LogConfig:
                 self.queue_full_policy in {"drop", "block", "sync_fallback"},
                 "drop, block, sync_fallback",
                 "records may be discarded when the queue is full",
+            ),
+            (
+                "timezone",
+                str(self.timezone).strip().lower() in {"local", "utc"},
+                "local, utc",
+                "timestamps and daily rotation may not use the intended timezone",
             ),
             (
                 "retention",
@@ -330,6 +341,8 @@ class LogConfig:
             raise ValueError("rotation must be 'daily' or 'size'")
         if self.queue_full_policy not in {"drop", "block", "sync_fallback"}:
             raise ValueError("queue_full_policy must be drop, block or sync_fallback")
+        if str(self.timezone).strip().lower() not in {"local", "utc"}:
+            raise ValueError("timezone must be 'local' or 'utc'")
         for name, lower in (("retention", 0), ("max_module_handlers", 1), ("queue_capacity", 1)):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < lower:
@@ -387,7 +400,7 @@ def config_from_env(
     FORMAT_FOR_CONSOLE, FORMAT_FOR_FILE, CAPTURE_LOGGERS,
     DIR, FILE, ENABLE_CONSOLE, CONSOLE_COLOR, ENABLE_MODULE_FILE, ENABLE_TOTAL_FILE, ROTATION,
     RETENTION, SIZE_LIMIT, USE_QUEUE, QUEUE_CAPACITY, QUEUE_FULL_POLICY,
-    QUEUE_FALLBACK_MIN_LEVEL,
+    QUEUE_FALLBACK_MIN_LEVEL, TIMEZONE,
     CAPTURE_WARNINGS and MANAGE_ROOT_LOGGER. Set other fields through base or
     LogConfig. Booleans accept 1/true/yes/y/on and 0/false/no/n/off regardless of
     case. Invalid booleans or integers warn and retain baseline values; empty
@@ -436,6 +449,9 @@ def config_from_env(
             os.getenv(env_key(env_prefix, "QUEUE_FALLBACK_MIN_LEVEL"))
             or cfg.queue_fallback_min_level
         ),
+        timezone=(  # type: ignore[arg-type]
+            os.getenv(env_key(env_prefix, "TIMEZONE")) or str(cfg.timezone)
+        ).lower(),
         capture_warnings=env_bool(env_key(env_prefix, "CAPTURE_WARNINGS"), cfg.capture_warnings),
         manage_root_logger=env_bool(
             env_key(env_prefix, "MANAGE_ROOT_LOGGER"),

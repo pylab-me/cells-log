@@ -122,7 +122,8 @@ def test_bound_logger_methods_use_expected_levels(
     ],
 )
 def test_bound_logger_internal_parameters_do_not_consume_structured_fields(
-    method_name: str, expected_level: int
+    method_name: str,
+    expected_level: int,
 ) -> None:
     """Keep business fields separate from internal level, message and exception controls."""
     raw_logger = logging.Logger("field-collision-test", TRACE_LEVEL_NUM)

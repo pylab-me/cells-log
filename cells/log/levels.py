@@ -6,6 +6,7 @@ import logging
 
 from cells.log.env import warn_config_fallback
 
+
 TRACE_LEVEL_NUM = 5
 logging.addLevelName(TRACE_LEVEL_NUM, "TRACE")
 

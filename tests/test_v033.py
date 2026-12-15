@@ -10,13 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from cells.log import (
-    LogConfig,
-    config_from_env,
-    get_log_context,
-    get_trace_id,
-    log_context,
-)
+from cells.log import LogConfig, config_from_env, get_log_context, get_trace_id, log_context
 from cells.log.manager import LogManager
 
 
@@ -49,12 +43,14 @@ def test_context_scope_restores_nested_and_exception() -> None:
     with log_context(trace_id="outer", request_id="r1", stage="outer"):
         assert get_trace_id() == "outer"
         assert get_log_context()["request_id"] == "r1"
-        with pytest.raises(RuntimeError, match="expected"):
-            with log_context(trace_id="inner", stage="inner", job_id=42):
-                assert get_log_context()["stage"] == "inner"
-                assert get_log_context()["job_id"] == 42
-                assert get_trace_id() == "inner"
-                raise RuntimeError("expected")
+        with (
+            pytest.raises(RuntimeError, match="expected"),
+            log_context(trace_id="inner", stage="inner", job_id=42),
+        ):
+            assert get_log_context()["stage"] == "inner"
+            assert get_log_context()["job_id"] == 42
+            assert get_trace_id() == "inner"
+            raise RuntimeError("expected")
         assert get_trace_id() == "outer"
         assert get_log_context()["stage"] == "outer"
         assert "job_id" not in get_log_context()
@@ -297,7 +293,8 @@ def test_invalid_capture_names_rejected(tmp_path: Path, names: tuple[str, ...]) 
 
 
 def test_config_from_env_preserves_base_name_and_format_overrides(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path,
+    monkeypatch,
 ) -> None:
     base = _cfg(tmp_path, app_name="billing", format_for_console="text")
     cfg = config_from_env(base=base, env_prefix="V033")
@@ -341,6 +338,7 @@ def test_selective_capture_with_warnings_and_queue(tmp_path: Path) -> None:
 def test_version_example_executes(tmp_path: Path, monkeypatch) -> None:
     import inspect
     import textwrap
+
     from cells.log import version
 
     monkeypatch.chdir(tmp_path)

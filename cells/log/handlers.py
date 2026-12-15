@@ -6,6 +6,7 @@ import copy
 import logging
 import queue
 import re
+import sys
 import time
 from collections.abc import Iterable
 from contextlib import suppress
@@ -17,10 +18,12 @@ from logging.handlers import (
 )
 from pathlib import Path
 from threading import RLock
+from typing import Any
 
 from cells.log.config import LogConfig
 from cells.log.env import parse_size_limit
 from cells.log.formatters import ContextFilter
+
 
 _SAFE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9_.-]+")
 
@@ -32,13 +35,54 @@ class _SinkErrorTracking:
     their own reporting contract.  The marker travels with one LogRecord only.
     """
 
-    def handleError(self, record: logging.LogRecord) -> None:
+    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 - stdlib override name
         record._cells_sink_error = True
         super().handleError(record)
 
 
 class _TrackedStreamHandler(_SinkErrorTracking, logging.StreamHandler):
-    """Observe errors from cells-log's built-in console sink."""
+    """Console sink over a borrowed std stream, which it must never close.
+
+    The stream is resolved at emit/flush time rather than captured at
+    configure time: test capture and embedding hosts replace sys.stderr /
+    sys.stdout after configuration, and writing to the captured object loses
+    records during the run and flushes a closed stream at exit. An explicitly
+    assigned replacement stream (not the borrowed std stream) is respected.
+    """
+
+    def __init__(self, *, to_stderr: bool = True) -> None:
+        """Bind to stderr or stdout, resolved dynamically on each use."""
+        stream = sys.stderr if to_stderr else sys.stdout
+        super().__init__(stream)
+        self._to_stderr = to_stderr
+        self._borrowed_stream = stream
+
+    def _resolve_stream(self) -> Any:
+        if self.stream is self._borrowed_stream:
+            self.stream = sys.stderr if self._to_stderr else sys.stdout
+            self._borrowed_stream = self.stream
+        return self.stream
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Write to the current std stream, not the configure-time one."""
+        self._resolve_stream()
+        super().emit(record)
+
+    def flush(self) -> None:
+        """Flush best-effort: a closed borrowed stream is not a sink failure.
+
+        The host owns the std stream and may close it before atexit shutdown
+        (pytest capture does); that must not report as a handler failure.
+        Other flush errors still propagate.
+        """
+        stream = self._resolve_stream()
+        if getattr(stream, "closed", False):
+            return
+        try:
+            super().flush()
+        except ValueError:
+            if not getattr(stream, "closed", False):
+                raise
 
 
 class _TrackedRotatingFileHandler(_SinkErrorTracking, RotatingFileHandler):
@@ -385,7 +429,8 @@ def create_rotating_file_handler(
     """Create a UTF-8 rotating handler with formatter, level and parent directory.
 
     delay=True defers opening the stream, but not creating its parent directory.
-    Daily rotation uses local midnight; size rotation uses the parsed byte limit.
+    Daily rotation uses midnight in the configured timezone; size rotation
+    uses the parsed byte limit.
     The caller is responsible for closing the handler and its stream.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -395,6 +440,7 @@ def create_rotating_file_handler(
             filename=path,
             when="midnight",
             interval=1,
+            utc=config.timezone == "utc",
             backupCount=config.retention,
             encoding="utf-8",
             delay=delay,

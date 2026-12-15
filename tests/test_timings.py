@@ -67,7 +67,8 @@ def test_timings_accumulate_duplicates_and_declare_missing_metrics(
 
 @pytest.mark.parametrize("level", ["trace", logging.WARNING, 17])
 def test_timings_use_requested_levels(
-    timing_logger: tuple[BoundLogger, list[logging.LogRecord]], level: str | int
+    timing_logger: tuple[BoundLogger, list[logging.LogRecord]],
+    level: str | int,
 ) -> None:
     """Support named, TRACE and custom integer levels."""
     logger, records = timing_logger
@@ -121,10 +122,12 @@ def test_timings_preserve_base_exception_without_logging_its_text(
     """Measure failed stages and propagate the identical exception object."""
     logger, records = timing_logger
     set_clock(monkeypatch, 0, 0.1, 0.3, 0.4)
-    with pytest.raises(type(error)) as caught:
-        with logger.timings("request") as timing:
-            with timing.measure("lookup_ms"):
-                raise error
+    with (
+        pytest.raises(type(error)) as caught,
+        logger.timings("request") as timing,
+        timing.measure("lookup_ms"),
+    ):
+        raise error
     assert caught.value is error
     assert len(records) == 1
     assert records[0]._fields["lookup_ms"] == pytest.approx(200)
@@ -145,9 +148,8 @@ def test_disabled_timings_never_read_clock_or_emit(
         raise AssertionError("disabled timing must not read the clock")
 
     monkeypatch.setattr("cells.log.timings.perf_counter", forbidden_clock)
-    with logger.timings("request") as timing:
-        with timing.measure("db_ms"):
-            logger.raw_logger.setLevel(logging.DEBUG)
+    with logger.timings("request") as timing, timing.measure("db_ms"):
+        logger.raw_logger.setLevel(logging.DEBUG)
     assert records == []
 
 
@@ -182,9 +184,8 @@ def test_timings_lifecycle_and_reserved_total(
         measurement = collector.measure("db_ms")
         with measurement:
             pass
-        with pytest.raises(RuntimeError, match="single-use"):
-            with measurement:
-                pass
+        with pytest.raises(RuntimeError, match="single-use"), measurement:
+            pass
         delayed = collector.measure("delayed_ms")
     with pytest.raises(RuntimeError, match="active"):
         collector.measure("db_ms")
@@ -226,10 +227,9 @@ def test_async_cancellation_records_summary_and_original_exception(
     set_clock(monkeypatch, 0, 0.1, 0.2, 0.5)
 
     async def cancelled_request() -> None:
-        async with logger.timings("request") as timing:
-            async with timing.measure("wait_ms"):
-                asyncio.current_task().cancel()
-                await asyncio.sleep(0)
+        async with logger.timings("request") as timing, timing.measure("wait_ms"):
+            asyncio.current_task().cancel()
+            await asyncio.sleep(0)
 
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(cancelled_request())
@@ -308,13 +308,11 @@ def test_sink_failure_does_not_replace_business_exception(
 
     monkeypatch.setattr(logger.raw_logger, "log", failing_log)
     error = RuntimeError("business failure")
-    with pytest.raises(RuntimeError) as caught:
-        with logger.timings("request"):
-            raise error
+    with pytest.raises(RuntimeError) as caught, logger.timings("request"):
+        raise error
     assert caught.value is error
-    with pytest.raises(OSError, match="sink unavailable"):
-        with logger.timings("request"):
-            pass
+    with pytest.raises(OSError, match="sink unavailable"), logger.timings("request"):
+        pass
 
 
 def test_nested_stages_keep_inclusive_durations_independent_from_total(
@@ -324,10 +322,12 @@ def test_nested_stages_keep_inclusive_durations_independent_from_total(
     """Allow nested phase sums to exceed the independent request wall time."""
     logger, records = timing_logger
     set_clock(monkeypatch, 0, 0.1, 0.2, 0.8, 0.9, 1.0)
-    with logger.timings("request") as timing:
-        with timing.measure("db.total_ms"):
-            with timing.measure("db.lookup_ms"):
-                pass
+    with (
+        logger.timings("request") as timing,
+        timing.measure("db.total_ms"),
+        timing.measure("db.lookup_ms"),
+    ):
+        pass
     fields = records[0]._fields
     assert fields["db.total_ms"] == pytest.approx(800)
     assert fields["db.lookup_ms"] == pytest.approx(600)

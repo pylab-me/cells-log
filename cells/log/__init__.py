@@ -4,8 +4,8 @@ from .config import FieldProcessor, JsonDumps, LogConfig, config_from_env
 from .context import (
     bind_log_context,
     get_log_context,
-    log_context,
     get_trace_id,
+    log_context,
     reset_log_context,
     reset_trace_id,
     set_trace_id,
@@ -17,12 +17,13 @@ from .manager import (
     bootstrap_logging,
     configure_logging,
     configure_logging_from_env,
-    get_logger,
     flush_logging,
+    get_logger,
     get_queue_stats,
     shutdown_logging,
 )
 from .timings import TimingCollector
+
 
 __all__ = [
     "BoundLogger",

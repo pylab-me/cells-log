@@ -44,14 +44,17 @@ def raw_logger() -> Iterator[logging.Logger]:
     ],
 )
 def test_is_enabled_for_parses_names_and_custom_integers(
-    raw_logger: logging.Logger, level: str | int, enabled: bool
+    raw_logger: logging.Logger,
+    level: str | int,
+    enabled: bool,
 ) -> None:
     """Use existing level parsing without rejecting custom numeric severities."""
     assert BoundLogger(raw_logger).is_enabled_for(level) is enabled
 
 
 def test_is_enabled_for_retains_invalid_name_fallback(
-    raw_logger: logging.Logger, capsys: pytest.CaptureFixture[str]
+    raw_logger: logging.Logger,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Warn for unknown names and evaluate the documented INFO fallback."""
     raw_logger.setLevel(logging.WARNING)
@@ -100,7 +103,9 @@ def test_existing_wrapper_tracks_manager_reconfiguration() -> None:
 
 @pytest.mark.parametrize("disabled_by", ["level", "logger", "global"])
 def test_disabled_logging_skips_fields_and_record_creation(
-    raw_logger: logging.Logger, monkeypatch: pytest.MonkeyPatch, disabled_by: str
+    raw_logger: logging.Logger,
+    monkeypatch: pytest.MonkeyPatch,
+    disabled_by: str,
 ) -> None:
     """Do not even read bound fields or attempt a stdlib record when disabled."""
 
@@ -131,7 +136,8 @@ def test_disabled_logging_skips_fields_and_record_creation(
 
 
 def test_enabled_check_does_not_inspect_handlers_or_filters(
-    raw_logger: logging.Logger, monkeypatch: pytest.MonkeyPatch
+    raw_logger: logging.Logger,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Eligibility does not promise that handlers or filters accept a record."""
     handler = logging.NullHandler(level=logging.CRITICAL)

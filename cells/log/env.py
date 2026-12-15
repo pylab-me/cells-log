@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import os
 import sys
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
+
 
 _TRUE_VALUES = {"1", "true", "yes", "y", "on"}
 _FALSE_VALUES = {"0", "false", "no", "n", "off"}
@@ -13,14 +15,13 @@ _FALSE_VALUES = {"0", "false", "no", "n", "off"}
 
 def warn_config_fallback(name: str, value: Any, fallback: Any, *, allowed: str, risk: str) -> None:
     """Report invalid configuration risks, accepted values and the actual fallback."""
-    try:
+    # A diagnostic failure must not prevent the configured fallback.
+    with suppress(Exception):
         sys.stderr.write(
             f"cells-log: WARNING {name}={value!r} is invalid; "
             f"the effective value is {fallback!r}, so {risk}. "
             f"Valid values: {allowed}.\n"
         )
-    except Exception:
-        pass  # A diagnostic failure must not prevent the configured fallback.
 
 
 def env_key(prefix: str, key: str) -> str:
