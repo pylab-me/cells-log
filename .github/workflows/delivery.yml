@@ -3,16 +3,16 @@ name: Delivery
 # Manual distribution only: PyPI and S3/R2. Pushing a tag or publishing
 # a GitHub Release never publishes to PyPI or S3 automatically. An
 # operator must dispatch this workflow manually and name a formal
-# version release tag; rolling, draft and prerelease releases are
-# rejected. CI, wheel build and GitHub Release belong to build.yml;
-# this workflow ships the wheel attached to that release and never
-# rebuilds it.
+# version tag. The wheel is built here from that exact tag; GitHub
+# Release assets are never trusted or downloaded, because release
+# assets are mutable and carry no provenance check in this workflow.
+# CI and GitHub Release remain build.yml responsibilities.
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Formal version release tag to deliver (e.g. v0.3.5)'
+        description: 'Formal version tag to build and deliver (e.g. v0.3.5)'
         type: string
         required: true
       publish_pypi:
@@ -35,39 +35,81 @@ env:
   TAG: ${{ inputs.tag }}
 
 jobs:
-  validate:
-    name: 'REL: VALIDATE TAG'
+  build:
+    name: 'REL: BUILD WHEEL'
     runs-on: ubuntu-latest
+    env:
+      PYTHONIOENCODING: "utf-8"
+      PYTHONUTF8: "1"
     steps:
-      - name: Validate formal version release tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - name: Validate formal version tag
         run: |
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Delivery requires a formal version tag such as v0.3.5; got: $TAG"
             exit 1
           fi
 
-          read -r is_draft is_prerelease wheel_count < <(
-            gh release view "$TAG" \
-              --json isDraft,isPrerelease,assets \
-              --jq '[.isDraft, .isPrerelease, ([.assets[] | select(.name | endswith(".whl"))] | length)] | @tsv'
-          )
+      - name: Check out exact version tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
 
-          if [[ "$is_draft" == "true" || "$is_prerelease" == "true" ]]; then
-            echo "::error::Delivery requires a published, non-prerelease GitHub Release: $TAG"
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Verify tag matches package version
+        run: |
+          version="$(
+            python - <<'PY'
+          import re
+          from pathlib import Path
+
+          content = Path("cells/log/version.py").read_text(encoding="utf-8")
+          match = re.search(r'^__VERSION__\s*=\s*["\']([^"\']+)["\']', content, re.MULTILINE)
+          if match is None:
+              raise SystemExit("Unable to find __VERSION__ in cells/log/version.py")
+          print(match.group(1))
+          PY
+          )"
+          if [[ "v$version" != "$TAG" ]]; then
+            echo "::error::Tag $TAG does not match package version $version"
             exit 1
           fi
+          echo "Building $TAG from commit $(git rev-parse HEAD)"
 
-          if [[ "$wheel_count" -lt 1 ]]; then
-            echo "::error::GitHub Release has no wheel asset: $TAG"
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build twine
+
+      - name: Build wheel from tag
+        run: python -m build --wheel --outdir dist
+
+      - name: Check exactly one wheel
+        run: |
+          mapfile -t wheels < <(find dist -maxdepth 1 -name '*.whl' -print)
+          if [[ "${#wheels[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one wheel, found ${#wheels[@]}"
+            printf '%s\n' "${wheels[@]}"
             exit 1
           fi
+          python -m twine check "${wheels[@]}"
+          sha256sum "${wheels[@]}"
+
+      - name: Upload wheel for distribution jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: delivery-wheel-${{ inputs.tag }}
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 1
 
   pypi:
     name: 'REL: PYPI'
-    needs: validate
+    needs: build
     if: inputs.publish_pypi
     runs-on: ubuntu-latest
     environment: pypi
@@ -75,11 +117,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Download wheel from release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: gh release download "$TAG" --pattern '*.whl' --dir dist
+      - name: Download wheel built in this run
+        uses: actions/download-artifact@v8
+        with:
+          name: delivery-wheel-${{ inputs.tag }}
+          path: dist
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           password: ${{ secrets.PYPI_API_TOKEN }}
@@ -87,7 +129,7 @@ jobs:
 
   storage:
     name: 'REL: S3/R2'
-    needs: validate
+    needs: build
     if: inputs.publish_s3
     runs-on: ubuntu-latest
     env:
@@ -99,11 +141,11 @@ jobs:
       AWS_DEFAULT_REGION: ${{ vars.S3_REGION || 'auto' }}
     steps:
       - if: env.AWS_ACCESS_KEY_ID && env.S3_BUCKET
-        name: Download wheel from release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: gh release download "$TAG" --pattern '*.whl' --dir dist
+        name: Download wheel built in this run
+        uses: actions/download-artifact@v8
+        with:
+          name: delivery-wheel-${{ inputs.tag }}
+          path: dist
       - if: env.AWS_ACCESS_KEY_ID && env.S3_BUCKET
         name: Upload wheel to S3/R2
         run: |
