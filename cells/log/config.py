@@ -32,9 +32,16 @@ FieldProcessor = Callable[[dict[str, Any]], Mapping[str, Any] | dict[str, Any]]
 # Return str; accept either the ensure_ascii keyword or just the object to serialize.
 JsonDumps = Callable[..., str]
 
+# The default output contract is fixed, so reuse one encoder instead of
+# rebuilding it through json.dumps() for every log record.  Its settings are
+# immutable in practice and encode() keeps per-call state local.
+_DEFAULT_JSON_ENCODER = std_json.JSONEncoder(ensure_ascii=False, default=str)
+
 
 def _default_json_dumps(obj: Any, **kwargs: Any) -> str:
     """Default JSON dumper with safe fallback for non-primitive objects."""
+    if not kwargs or kwargs == {"ensure_ascii": False}:
+        return _DEFAULT_JSON_ENCODER.encode(obj)
     kwargs.setdefault("ensure_ascii", False)
     kwargs.setdefault("default", str)
     return std_json.dumps(obj, **kwargs)
