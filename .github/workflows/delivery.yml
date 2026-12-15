@@ -1,0 +1,113 @@
+name: Delivery
+
+# Manual distribution only: PyPI and S3/R2. Pushing a tag or publishing
+# a GitHub Release never publishes to PyPI or S3 automatically. An
+# operator must dispatch this workflow manually and name a formal
+# version release tag; rolling, draft and prerelease releases are
+# rejected. CI, wheel build and GitHub Release belong to build.yml;
+# this workflow ships the wheel attached to that release and never
+# rebuilds it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Formal version release tag to deliver (e.g. v0.3.5)'
+        type: string
+        required: true
+      publish_pypi:
+        description: 'Publish to PyPI'
+        type: boolean
+        default: true
+      publish_s3:
+        description: 'Upload to S3/R2'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delivery-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  validate:
+    name: 'REL: VALIDATE TAG'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate formal version release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Delivery requires a formal version tag such as v0.3.5; got: $TAG"
+            exit 1
+          fi
+
+          read -r is_draft is_prerelease wheel_count < <(
+            gh release view "$TAG" \
+              --json isDraft,isPrerelease,assets \
+              --jq '[.isDraft, .isPrerelease, ([.assets[] | select(.name | endswith(".whl"))] | length)] | @tsv'
+          )
+
+          if [[ "$is_draft" == "true" || "$is_prerelease" == "true" ]]; then
+            echo "::error::Delivery requires a published, non-prerelease GitHub Release: $TAG"
+            exit 1
+          fi
+
+          if [[ "$wheel_count" -lt 1 ]]; then
+            echo "::error::GitHub Release has no wheel asset: $TAG"
+            exit 1
+          fi
+
+  pypi:
+    name: 'REL: PYPI'
+    needs: validate
+    if: inputs.publish_pypi
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download wheel from release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download "$TAG" --pattern '*.whl' --dir dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
+          packages-dir: dist/
+
+  storage:
+    name: 'REL: S3/R2'
+    needs: validate
+    if: inputs.publish_s3
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      S3_BUCKET: ${{ vars.S3_BUCKET || '' }}
+      S3_ENDPOINT: ${{ vars.S3_ENDPOINT || '' }}
+      S3_PREFIX: ${{ vars.S3_PREFIX || 'builds' }}
+      AWS_DEFAULT_REGION: ${{ vars.S3_REGION || 'auto' }}
+    steps:
+      - if: env.AWS_ACCESS_KEY_ID && env.S3_BUCKET
+        name: Download wheel from release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download "$TAG" --pattern '*.whl' --dir dist
+      - if: env.AWS_ACCESS_KEY_ID && env.S3_BUCKET
+        name: Upload wheel to S3/R2
+        run: |
+          endpoint=()
+          if [[ -n "$S3_ENDPOINT" ]]; then endpoint=(--endpoint-url "$S3_ENDPOINT"); fi
+          aws s3 cp dist/ "s3://${S3_BUCKET%/}/${S3_PREFIX#/}/" \
+            --recursive --exclude "*" --include "*.whl" "${endpoint[@]}"

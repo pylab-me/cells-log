@@ -6,7 +6,7 @@ import io
 import json
 import logging
 import sys
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -63,7 +63,7 @@ def test_text_timestamp_forced_utc() -> None:
     moment = datetime.fromisoformat(stamp)
 
     assert stamp.endswith("+00:00")
-    assert moment == datetime.fromtimestamp(EPOCH, UTC).replace(microsecond=123000)
+    assert moment == datetime.fromtimestamp(EPOCH, timezone.utc)  # noqa: UP017 - 3.10 floor.replace(microsecond=123000)
 
 
 def test_timezone_config_fallback_strict_and_env(monkeypatch, capsys) -> None:

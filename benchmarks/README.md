@@ -1,6 +1,6 @@
 # Benchmarks
 
-A stdlib-only benchmark suite comparing `LogConfig(use_queue=False)` and `LogConfig(use_queue=True)` across five output profiles: null console (`stdout` redirected to `/dev/null`), rotating aggregate file, dual null+file, module-file-only, and triple null+module+aggregate sinks. It also supports `cProfile`.
+A benchmark suite comparing cells-log `LogConfig(use_queue=False)` and `LogConfig(use_queue=True)` across five output profiles: null console (`stdout` redirected to `/dev/null`), rotating aggregate file, dual null+file, module-file-only, and triple null+module+aggregate sinks. The null/file/dual profiles also run a stdlib baseline (`impl: "stdlib"`) that renders the equivalent JSON payload with a hand-written formatter over `StreamHandler`/`TimedRotatingFileHandler`, plus `QueueHandler`/`QueueListener` in queued mode, so the delta against `impl: "cells"` is the cells-log layer cost. It also supports `cProfile`.
 
 ```bash
 PYTHONPATH=. python benchmarks/logging_benchmark.py --count 10000 --repeats 5

@@ -51,12 +51,6 @@ jobs:
     env:
       PYTHONIOENCODING: "utf-8"
       PYTHONUTF8: "1"
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      S3_BUCKET: ${{ vars.S3_BUCKET || '' }}
-      S3_ENDPOINT: ${{ vars.S3_ENDPOINT || '' }}
-      S3_PREFIX: ${{ vars.S3_PREFIX || 'builds' }}
-      AWS_DEFAULT_REGION: ${{ vars.S3_REGION || 'auto' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -81,17 +75,6 @@ jobs:
       - name: List dist
         run: |
           ls -al dist
-
-      - name: S3/R2 Upload
-        if: ${{ env.AWS_ACCESS_KEY_ID && env.S3_BUCKET && startsWith(github.ref, 'refs/tags/v') }}
-        run: |
-          CLEAN_PREFIX=$(python3 -c "import os; print(os.getenv('S3_PREFIX', '').strip('/'))")
-          CLEAN_BUCKET=$(python3 -c "import os; print(os.getenv('S3_BUCKET', '').strip('/'))")
-          aws s3 cp dist/ s3://${CLEAN_BUCKET}/${CLEAN_PREFIX:-builds}/ \
-            --recursive \
-            --exclude "*" \
-            --include "*.whl" \
-            --endpoint-url ${{ env.S3_ENDPOINT }}
 
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v7
